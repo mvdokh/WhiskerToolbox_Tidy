@@ -14,6 +14,13 @@ set(MEDIA_WIDGET_SOURCES
     Core/MediaWidgetState.hpp
     Core/MediaWidgetState.cpp
     Core/MediaWidgetStateData.hpp
+    Core/MediaSceneDiagnostics.hpp
+    Core/Media_KeymapActions.hpp
+    Core/Media_KeymapActions.cpp
+    Core/LineDrawOperations.hpp
+    Core/LineDrawOperations.cpp
+    Core/LineEditOperations.hpp
+    Core/LineEditOperations.cpp
 
     Rendering/Media_Window/Media_Window.hpp
     Rendering/Media_Window/Media_Window.cpp
@@ -24,6 +31,9 @@ set(MEDIA_WIDGET_SOURCES
     UI/MediaPropertiesWidget.hpp
     UI/MediaPropertiesWidget.cpp
     UI/MediaPropertiesWidget.ui
+
+    UI/MediaDebugPanel.hpp
+    UI/MediaDebugPanel.cpp
 
     UI/CanvasCoord_Widget.hpp
     UI/CanvasCoord_Widget.cpp
@@ -41,6 +51,7 @@ set(MEDIA_WIDGET_SOURCES
     UI/Tools/MediaToolStrip_Widget.cpp
     UI/Tools/MediaToolOptionsBar_Widget.hpp
     UI/Tools/MediaToolOptionsBar_Widget.cpp
+    UI/Tools/ToolOptionsLayoutHelpers.hpp
     UI/Tools/SelectToolOptions_Widget.hpp
     UI/Tools/SelectToolOptions_Widget.cpp
     UI/Tools/PenToolOptions_Widget.hpp
@@ -49,6 +60,9 @@ set(MEDIA_WIDGET_SOURCES
     UI/Tools/EraserToolOptions_Widget.hpp
     UI/Tools/EraserToolOptions_Widget.cpp
     UI/Tools/EraserToolOptions_Widget.ui
+    UI/Tools/SmoothToolOptions_Widget.hpp
+    UI/Tools/SmoothToolOptions_Widget.cpp
+    UI/Tools/SmoothToolOptions_Widget.ui
 
     Selection/MediaSelectionHit.hpp
     Selection/MediaSelectToolController.hpp

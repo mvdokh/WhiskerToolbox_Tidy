@@ -432,6 +432,32 @@ public:
      */
     void setEraserPrefs(EraserToolPrefs const & prefs);
 
+    /**
+     * @brief Get Smooth tool preferences
+     * @return Const reference to SmoothToolPrefs
+     */
+    [[nodiscard]] SmoothToolPrefs const & smoothPrefs() const { return _data.smooth_prefs; }
+
+    /**
+     * @brief Set Smooth tool preferences
+     * @param prefs The new preferences
+     */
+    void setSmoothPrefs(SmoothToolPrefs const & prefs);
+
+    // === Developer Mode ===
+
+    /**
+     * @brief Toggle the developer diagnostics panel
+     * @param enabled Whether developer mode is active
+     */
+    void setDeveloperMode(bool enabled);
+
+    /**
+     * @brief Get whether developer mode is enabled
+     * @return true if developer diagnostics are shown
+     */
+    [[nodiscard]] bool developerMode() const { return _data.developer_mode; }
+
     // === Text Overlays ===
 
     /**
@@ -616,6 +642,11 @@ signals:
      */
     void eraserPrefsChanged();
 
+    /**
+     * @brief Emitted when Smooth tool preferences change
+     */
+    void smoothPrefsChanged();
+
     // === Text Overlay Signals ===
 
     /**
@@ -638,6 +669,12 @@ signals:
      * @param tool Newly active toolbar tool
      */
     void activeMediaToolChanged(MediaToolId tool);
+
+    /**
+     * @brief Emitted when developer mode is toggled
+     * @param enabled Whether developer diagnostics are shown
+     */
+    void developerModeChanged(bool enabled);
 
     // === Canvas Image (Transient - for video export) ===
 

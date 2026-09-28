@@ -44,6 +44,9 @@ set(DEEP_LEARNING_SOURCES
     channel_encoding/EncoderDispatch.hpp
     channel_encoding/EncoderDispatch.cpp
 
+    spatial/SpatialResize.hpp
+    spatial/SpatialResize.cpp
+
     channel_decoding/ChannelDecoder.hpp
     channel_decoding/DecoderParamSchemas.hpp
     channel_decoding/TensorToPoint2D.hpp
