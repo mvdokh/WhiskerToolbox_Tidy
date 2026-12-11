@@ -53,12 +53,41 @@ set(ANTLR_BUILD_CPP_TESTS OFF CACHE BOOL "Disable ANTLR4 C++ tests" FORCE)
 # Disable Riegeli dependency in Centipede (part of FuzzTest)
 add_compile_definitions(CENTIPEDE_DISABLE_RIEGELI)
 
-# Save and clear CMAKE_CXX_FLAGS which may contain -stdlib=libstdc++ and other flags
-# that conflict with sanitizers during abseil compilation
+if(enableAddressSanitizer)
+    # vcpkg's prebuilt libabsl_raw_hash_set.so / libabsl_btree are compiled without
+    # ASan (ABSL_SWISSTABLE_ENABLE_GENERATIONS off, EmptyGeneration() == nullptr).
+    # Defining NDEBUG_SANITIZER keeps Abseil SwissTable/BTree headers in fuzz targets
+    # ABI-compatible with vcpkg's Abseil libraries.
+    add_compile_definitions(NDEBUG_SANITIZER)
+endif()
+
+# Save and strip sanitizer flags across base and per-config variables so FuzzTest
+# and GoogleTest compile without ASan (matching vcpkg's prebuilt non-ASan Abseil),
+# while src/ libraries and our fuzz_*.cpp executables remain ASan-instrumented.
 set(SAVED_CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 set(SAVED_CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
 set(CMAKE_CXX_FLAGS "")
 set(CMAKE_C_FLAGS "")
+
+set(_fuzz_saved_flag_vars
+    CMAKE_CXX_FLAGS_DEBUG
+    CMAKE_CXX_FLAGS_RELEASE
+    CMAKE_CXX_FLAGS_RELWITHDEBINFO
+    CMAKE_C_FLAGS_DEBUG
+    CMAKE_C_FLAGS_RELEASE
+    CMAKE_C_FLAGS_RELWITHDEBINFO
+    CMAKE_EXE_LINKER_FLAGS
+    CMAKE_SHARED_LINKER_FLAGS
+    CMAKE_MODULE_LINKER_FLAGS
+    CMAKE_EXE_LINKER_FLAGS_DEBUG
+    CMAKE_SHARED_LINKER_FLAGS_DEBUG
+    CMAKE_MODULE_LINKER_FLAGS_DEBUG
+)
+foreach(_fvar IN LISTS _fuzz_saved_flag_vars)
+    set(_SAVED_FUZZ_${_fvar} "${${_fvar}}")
+    string(REGEX REPLACE "-fsanitize-coverage=[^ ]+" "" ${_fvar} "${${_fvar}}")
+    string(REGEX REPLACE "-fsanitize=[^ ]+" "" ${_fvar} "${${_fvar}}")
+endforeach()
 
 FetchContent_Declare(
     fuzztest
@@ -79,20 +108,37 @@ if(TARGET absl_log_instantiations)
 endif()
 
 
-# Helper function to link absl_log_instantiations to fuzz test executables
-# This ensures Clang 18 gets the explicit template instantiations it needs
+# Compile default ASan runtime options once as an OBJECT library so every fuzz
+# executable directly links __asan_default_options() (overriding libclang_rt.asan's
+# weak default for both CTest and direct `--fuzz=...` CLI invocations).
+add_library(fuzz_asan_defaults OBJECT
+    ${CMAKE_CURRENT_SOURCE_DIR}/fuzz_asan_defaults.cpp
+)
+
+# Helper function to link absl_log_instantiations and enable SanitizerCoverage
+# on fuzz test executables so `--fuzz=... --fuzz_for=...` continuous fuzzing
+# works out of the box without adding coverage overhead to src/ libraries.
+# Configure with -DENABLE_FUZZ_COVERAGE=ON to also instrument src/ libraries.
 function(add_fuzz_test_with_instantiations target_name)
     if(TARGET absl_log_instantiations)
         target_link_libraries(${target_name} PRIVATE absl_log_instantiations)
     endif()
+    target_sources(${target_name} PRIVATE $<TARGET_OBJECTS:fuzz_asan_defaults>)
+    target_compile_options(${target_name} PRIVATE
+        -fsanitize-coverage=inline-8bit-counters
+        -fsanitize-coverage=trace-cmp
+    )
 endfunction()
 
 
 #target_compile_definitions(fuzztest CENTIPEDE_DISABLE_RIEGELI)
 
-# Restore flags for the rest of the build (not that we'll use them much)
+# Restore flags for our fuzz test executables below
 set(CMAKE_CXX_FLAGS "${SAVED_CMAKE_CXX_FLAGS}")
 set(CMAKE_C_FLAGS "${SAVED_CMAKE_C_FLAGS}")
+foreach(_fvar IN LISTS _fuzz_saved_flag_vars)
+    set(${_fvar} "${_SAVED_FUZZ_${_fvar}}")
+endforeach()
 
 # Include fuzztest helpers
 include(GoogleTest)

@@ -15,6 +15,7 @@
 #include "DeepLearning/models_v2/ModelBase.hpp"
 #include "DeepLearning/models_v2/TensorDTypeUtils.hpp"
 #include "DeepLearning/models_v2/TensorSlotDescriptor.hpp"
+#include "DeepLearning/models_v2/neurosam/NeuroSAMModel.hpp"
 #include "DeepLearning/post_encoder/PostEncoderModule.hpp"
 #include "DeepLearning/post_encoder/PostEncoderModuleRegistry.hpp"
 #include "DeepLearning/post_encoder/PostEncoderOutputTransform.hpp"
@@ -445,7 +446,7 @@ assembleInputs(
     // ── Detect source image size from ImageEncoder binding ──
     // Masks, points, and lines are stored in original image coordinates,
     // so we need to know the original image dimensions for proper scaling.
-    ImageSize source_image_size{0, 0};
+    ImageSize source_image_size{.width = 0, .height = 0};
     for (auto const & binding: input_bindings) {
         if (dl::isImageEncoder(binding.encoder) && !binding.data_key.empty()) {
             // Check overrides first
@@ -544,15 +545,14 @@ assembleInputs(
             }
             result[slot.name] = std::move(tensor);
         } else if (!entries.empty()) {
-            // Memory frame slots: pull from DataManager at time offsets
+            // Memory frame slots: pull from DataBank or DataManager at time offsets
             // Only create if user has configured at least one entry
-            std::vector<int64_t> tensor_shape = {batch_size};
-            tensor_shape.insert(tensor_shape.end(),
-                                slot.shape.begin(), slot.shape.end());
-            // Use dtype from slot descriptor
-            auto tensor = at::zeros(tensor_shape, toTorchDType(slot.dtype));
-
             if (slot.hasSequenceDim()) {
+                std::vector<int64_t> tensor_shape = {batch_size};
+                tensor_shape.insert(tensor_shape.end(),
+                                    slot.shape.begin(), slot.shape.end());
+                auto tensor = at::zeros(tensor_shape, toTorchDType(slot.dtype));
+
                 // ── Sequence slot: place each entry at its memory_index ──
                 // along the sequence axis. The full tensor dimension
                 // for the sequence is sequence_dim + 1 (batch is dim 0).
@@ -623,32 +623,68 @@ assembleInputs(
                               << " sequence positions filled; unfilled "
                                  "positions are zero-padded\n";
                 }
+                result[slot.name] = std::move(tensor);
             } else {
                 // ── Non-sequence static slot ──
+                int const target_static_batch =
+                        model.prefersBatchOneStaticInputs() ? 1 : batch_size;
+
+                std::optional<at::Tensor> assigned_tensor;
                 for (auto const * entry: entries) {
                     if (!dl::hasActiveStaticSource(*entry)) {
                         continue;
                     }
 
                     if (dl::staticSourceType(*entry) == StaticInputSource::DataBank) {
-                        if (auto cached = getBankCachedTensor(
-                                    *entry, data_bank, batch_size)) {
-                            tensor.copy_(*cached);
-                            continue;
+                        if (target_static_batch == 1) {
+                            // Forward [1, C, H, W] DataBank tensor handle zero-copy to
+                            // preserve c10::StorageImpl pointer identity for O(1) cache hits.
+                            auto const bank_id = dl::resolvedBankEntryId(*entry);
+                            if (!bank_id.empty()) {
+                                if (auto const cached = data_bank.getEncoded(bank_id)) {
+                                    assigned_tensor = *cached;
+                                } else {
+                                    spdlog::error(
+                                            "SlotAssembler: bank entry '{}' has no encoded tensor for slot '{}'",
+                                            bank_id,
+                                            entry->slot_name);
+                                }
+                            }
+                        } else if (auto cached = getBankCachedTensor(
+                                           *entry, data_bank, target_static_batch)) {
+                            assigned_tensor = std::move(*cached);
                         }
                         continue;
                     }
 
+                    // DataManagerStaticSource: encode into [1, ...] first, then expand if needed
+                    // so batch elements 1..B-1 are properly populated instead of zeroed.
+                    std::vector<int64_t> single_shape = {1};
+                    single_shape.insert(single_shape.end(),
+                                        slot.shape.begin(), slot.shape.end());
+                    auto single_tensor = at::zeros(single_shape, toTorchDType(slot.dtype));
+
                     int const frame = computeEncodingFrame(
                             current_frame, 0, dl::staticTimeOffset(*entry), max_frame);
                     if (!encodeStaticEntryToTensor(
-                                dm, *entry, slot, data_bank, tensor, frame,
+                                dm, *entry, slot, data_bank, single_tensor, frame,
                                 source_image_size, media_overrides)) {
                         continue;
                     }
+
+                    assigned_tensor = (target_static_batch == 1)
+                                              ? std::move(single_tensor)
+                                              : expandLeadingBatchDim(single_tensor, target_static_batch);
                 }
+
+                if (!assigned_tensor.has_value()) {
+                    std::vector<int64_t> fallback_shape = {target_static_batch};
+                    fallback_shape.insert(fallback_shape.end(),
+                                          slot.shape.begin(), slot.shape.end());
+                    assigned_tensor = at::zeros(fallback_shape, toTorchDType(slot.dtype));
+                }
+                result[slot.name] = std::move(*assigned_tensor);
             }
-            result[slot.name] = std::move(tensor);
         }
     }
 
@@ -709,11 +745,11 @@ assembleInputs(
 
 /// @brief Verify the output data key is configured and already present in DataManager.
 void assertOutputDataKeyReady(
-        DataManager & dm,
-        std::string const & data_key) {
+        [[maybe_unused]] DataManager const & dm,
+        [[maybe_unused]] std::string const & data_key) {
     assert(!data_key.empty() &&
            "writeDecodedGeometryToDataManager: data_key must be set before inference");
-    assert(dm.getDataVariant(data_key).has_value() &&
+    assert(dm.getType(data_key) != DM_DataType::Unknown &&
            "writeDecodedGeometryToDataManager: data_key must exist in DataManager");
 }
 
@@ -745,13 +781,20 @@ void writeDecodedGeometryToDataManager(
                         return;
                     }
                     auto mask_data = dm.getData<MaskData>(data_key);
+                    if (!mask_data) {
+                        return;
+                    }
                     ensureMaskDataImageSize(*mask_data, source_image_size);
                     mask_data->addAtTime(
                             frame_idx,
                             std::forward<decltype(geometry)>(geometry),
                             NotifyObservers::Yes);
                 } else if constexpr (std::is_same_v<GeometryT, Point2D<float>>) {
-                    dm.getData<PointData>(data_key)->addAtTime(
+                    auto point_data = dm.getData<PointData>(data_key);
+                    if (!point_data) {
+                        return;
+                    }
+                    point_data->addAtTime(
                             frame_idx,
                             std::forward<decltype(geometry)>(geometry),
                             NotifyObservers::Yes);
@@ -759,7 +802,11 @@ void writeDecodedGeometryToDataManager(
                     if (geometry.empty()) {
                         return;
                     }
-                    dm.getData<LineData>(data_key)->addAtTime(
+                    auto line_data = dm.getData<LineData>(data_key);
+                    if (!line_data) {
+                        return;
+                    }
+                    line_data->addAtTime(
                             frame_idx,
                             std::forward<decltype(geometry)>(geometry),
                             NotifyObservers::Yes);
@@ -767,12 +814,16 @@ void writeDecodedGeometryToDataManager(
                     if (geometry.empty()) {
                         return;
                     }
+                    auto tensor_data = dm.getData<TensorData>(data_key);
+                    if (!tensor_data) {
+                        return;
+                    }
                     auto time_frame = dm.getTime();
                     std::vector<std::pair<int, std::vector<float>>> rows;
                     rows.emplace_back(
                             static_cast<int>(frame_idx.getValue()),
                             std::forward<decltype(geometry)>(geometry));
-                    dm.getData<TensorData>(data_key)->upsertRows(
+                    tensor_data->upsertRows(
                             rows, std::move(time_frame));
                 }
             },
@@ -968,6 +1019,8 @@ std::string SlotAssembler::validateWeights() {
                 *_impl->model,
                 _impl->post_encoder_module.get(),
                 dummy_inputs);
+        _impl->model->clearCaches();
+
         auto const effective_slots = effectiveOutputSlotsFor(
                 _impl->model.get(),
                 _impl->post_encoder_module.get());
@@ -984,14 +1037,34 @@ std::string SlotAssembler::validateWeights() {
         }
         return {};// success
     } catch (std::exception const & e) {
+        _impl->model->clearCaches();
         return e.what();
     } catch (...) {
+        _impl->model->clearCaches();
         return "Unknown error during weight validation";
     }
 }
 
 bool SlotAssembler::isModelReady() const {
     return _impl->model && _impl->model->isReady();
+}
+
+std::string SlotAssembler::weightsStatusAnnotation() const {
+    if (!isModelReady()) {
+        return {};
+    }
+    if (auto const * neurosam =
+                dynamic_cast<dl::NeuroSAMModel const *>(_impl->model.get())) {
+        if (neurosam->isSplitExport()) {
+            return neurosam->cacheMemoryEmbeddings()
+                           ? "3-stage, embedding cache active"
+                           : "3-stage, caching off";
+        }
+        return neurosam->cacheMemoryEmbeddings()
+                       ? "monolithic weights \xe2\x80\x94 caching requires 3-stage export"
+                       : "monolithic";
+    }
+    return {};
 }
 
 std::string const & SlotAssembler::currentModelId() const {
@@ -1105,8 +1178,9 @@ bool SlotAssembler::captureToBank(
         using ParamsT = std::decay_t<decltype(enc_params)>;
         if constexpr (std::is_same_v<ParamsT, dl::ImageEncoderParams>) {
             return enc_params.use_media_processing_chain;
+        } else {
+            return true;
         }
-        return true;
     });
     if (auto const media = dm.getData<MediaData>(metadata.data_key)) {
         metadata.processing_step_count_at_capture =
@@ -1257,6 +1331,8 @@ void SlotAssembler::runBatchRange(
         frames_processed += chunk_size;
     }
 
+    _impl->model->clearQueryCache();
+
     if (progress) {
         progress(total_frames, total_frames);
     }
@@ -1364,6 +1440,8 @@ BatchInferenceResult SlotAssembler::runBatchRangeOffline(
 
         frames_processed += chunk_size;
     }
+
+    _impl->model->clearQueryCache();
 
     if (progress) {
         progress(total_frames, total_frames);

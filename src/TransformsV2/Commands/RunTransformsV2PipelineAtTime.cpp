@@ -18,6 +18,8 @@
 #include <exception>
 #include <string>
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 namespace {
@@ -71,7 +73,7 @@ CommandResult RunTransformsV2PipelineAtTime::execute(CommandContext const & ctx)
         return CommandResult::error(
                 std::string(kCommandName) + ": failed to load pipeline '" +
                 _params.pipeline_path + "': " +
-                pipeline_result.error()->what());// NOLINT(bugprone-unchecked-optional-access)
+                pipeline_result.error().what());
     }
     auto const & pipeline = pipeline_result.value();
 

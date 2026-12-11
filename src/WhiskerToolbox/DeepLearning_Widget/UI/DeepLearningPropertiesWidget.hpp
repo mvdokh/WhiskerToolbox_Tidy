@@ -176,12 +176,12 @@ private:
     std::unique_ptr<SlotAssembler> _assembler;
 
     // Dynamic input slot widgets (non-owning; owned by _dynamic_container)
-    std::vector<dl::widget::DynamicInputSlotWidget *> _dynamic_input_widgets;
+    std::vector<dl::widget::DynamicInputSlotWidget *> _dynamic_input_widgets{};
 
-    std::vector<dl::widget::MemorySlotWidget *> _memory_slot_widgets;
+    std::vector<dl::widget::MemorySlotWidget *> _memory_slot_widgets{};
 
     // Output slot widgets (non-owning; owned by _dynamic_container)
-    std::vector<dl::widget::OutputSlotWidget *> _output_slot_widgets;
+    std::vector<dl::widget::OutputSlotWidget *> _output_slot_widgets{};
 
     // Post-encoder widget (non-owning; owned by _dynamic_container)
     dl::widget::PostEncoderWidget * _post_encoder_widget = nullptr;
@@ -193,6 +193,9 @@ private:
 
     // Last weight-validation result; empty means validated OK.
     std::string _weights_validation_error;
+
+    // True when the most recent loadWeights() call failed for an existing file.
+    bool _weights_load_failed = false;
 
     // Current time position from EditorRegistry
     std::optional<TimePosition> _current_time_position;

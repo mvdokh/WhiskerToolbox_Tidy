@@ -52,7 +52,7 @@ jobs:
       - name: Set up Homebrew
         id: set-up-homebrew
         if: runner.os == 'macOS'
-        uses: Homebrew/actions/setup-homebrew@master
+        uses: Homebrew/actions/setup-homebrew@main
 
       - name: Export GitHub Actions cache environment variables
         uses: actions/github-script@v7
@@ -107,7 +107,7 @@ jobs:
         run: cmake --build --preset ${{matrix.short}}-${{matrix.compiler}}-release
 
       - name: Test
-        run: ctest --verbose --preset ${{matrix.short}}-${{matrix.compiler}}-release -C ${{matrix.short}}-${{matrix.compiler}}-release
+        run: ctest --output-on-failure --parallel $(sysctl -n hw.ncpu) --preset ${{matrix.short}}-${{matrix.compiler}}-release -C ${{matrix.short}}-${{matrix.compiler}}-release
         working-directory: ${{ github.workspace }}
 
       - name: Install

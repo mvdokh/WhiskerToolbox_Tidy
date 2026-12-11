@@ -29,6 +29,7 @@ add_executable(test_commands
         ${CMAKE_SOURCE_DIR}/src/Commands/IO/SaveDataDigitalInterval.test.cpp
         ${CMAKE_SOURCE_DIR}/src/Commands/IO/SaveDataAnalog.test.cpp
         ${CMAKE_SOURCE_DIR}/src/Commands/IO/LoadData.test.cpp
+        ${CMAKE_SOURCE_DIR}/src/Commands/IO/LoadConfigBuilder.test.cpp
 
         ${CMAKE_SOURCE_DIR}/src/Commands/Core/Validation.test.cpp
         ${CMAKE_SOURCE_DIR}/src/Commands/Core/CommandRecorder.test.cpp
@@ -80,3 +81,5 @@ else()
         COMMAND test_commands
         )
 endif()
+
+enable_whiskertoolbox_shared_test_pch(test_commands)

@@ -1,8 +1,6 @@
 #ifndef OPENCV_FORMAT_LOADER_HPP
 #define OPENCV_FORMAT_LOADER_HPP
 
-#include "datamanagerio_opencv_export.h"
-
 #include "../../core/IFormatLoader.hpp"
 
 /**
@@ -11,7 +9,7 @@
  * This loader provides OpenCV-based image loading capability for MaskData.
  * It wraps the existing OpenCV loading functionality.
  */
-class DATAMANAGERIO_OPENCV_EXPORT OpenCVFormatLoader : public IFormatLoader {
+class OpenCVFormatLoader : public IFormatLoader {
 public:
     OpenCVFormatLoader() = default;
     ~OpenCVFormatLoader() override = default;
@@ -35,6 +33,11 @@ public:
      * @brief Check if this loader supports the format/dataType combination
      */
     bool supportsFormat(std::string const & format, DM_DataType dataType) const override;
+
+    /**
+     * @brief Return metadata for all load operations this loader supports
+     */
+    std::vector<LoaderInfo> getLoaderInfo() const override;
 
     /**
      * @brief Return metadata for all save operations this loader supports

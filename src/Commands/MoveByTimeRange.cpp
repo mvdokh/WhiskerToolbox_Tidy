@@ -17,6 +17,8 @@
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 MoveByTimeRange::MoveByTimeRange(MoveByTimeRangeParams p)
@@ -45,6 +47,9 @@ CommandResult MoveByTimeRange::execute(CommandContext const & ctx) {
             [&](auto & src_ptr) -> CommandResult {
                 using DataT = std::decay_t<decltype(*src_ptr)>;
                 auto dst_ptr = ctx.data_manager->getData<DataT>(_params.destination_key);
+                if (!src_ptr || !dst_ptr) {
+                    return CommandResult::error("Source or destination data is null");
+                }
 
                 if constexpr (requires(DataT & s, DataT & d,
                                        std::unordered_set<EntityId> const & ids) {

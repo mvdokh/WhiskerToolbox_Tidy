@@ -1,8 +1,6 @@
 #ifndef CSV_FORMAT_LOADER_HPP
 #define CSV_FORMAT_LOADER_HPP
 
-#include "datamanagerio_export.h"
-
 #include "../../core/LoaderRegistry.hpp"
 
 /**
@@ -33,7 +31,7 @@
  * Configuration options vary by data type - see individual load methods
  * for required and optional JSON configuration fields.
  */
-class DATAMANAGERIO_EXPORT CSVLoader : public IFormatLoader {
+class CSVLoader : public IFormatLoader {
 public:
     CSVLoader() = default;
     ~CSVLoader() override = default;
@@ -97,6 +95,11 @@ public:
      */
     std::vector<SaverInfo> getSaverInfo() const override;
 
+    /**
+     * @brief Return metadata for load operations this loader supports
+     */
+    [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
+
 private:
     /**
      * @brief Load LineData from CSV (single or multi-file)
@@ -153,6 +156,12 @@ private:
      */
     static LoadResult loadDigitalIntervalCSV(std::string const & filepath,
                                              nlohmann::json const & config);
+
+    /**
+     * @brief Load TimeFrame from multi-column binary-state CSV
+     */
+    static LoadResult loadTimeFrameBinaryStateCSV(std::string const & filepath,
+                                                  nlohmann::json const & config);
 
     /**
      * @brief Load DigitalIntervalSeries from binary state CSV layout

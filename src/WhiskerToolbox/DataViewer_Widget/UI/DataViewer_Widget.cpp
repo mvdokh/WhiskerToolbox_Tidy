@@ -58,6 +58,8 @@
 #include <unordered_map>
 #include <utility>
 
+#include <rfl/json.hpp>
+
 namespace {
 
 /**
@@ -309,8 +311,8 @@ DataViewer_Widget::DataViewer_Widget(std::shared_ptr<DataManager> data_manager,
         ui->plot_layout->insertLayout(0, h_layout, 1);// stretch factor 1
     }
 
-    // Connect sceneRebuilt to update lane descriptors
-    connect(ui->openGLWidget, &OpenGLWidget::sceneRebuilt,
+    // Connect layoutUpdated to update lane descriptors independently of OpenGL paintGL()
+    connect(ui->openGLWidget, &OpenGLWidget::layoutUpdated,
             this, &DataViewer_Widget::_updateLaneDescriptors);
 
     // Connect laneReorderRequested to apply lane_order overrides via state
@@ -342,8 +344,7 @@ DataViewer_Widget::DataViewer_Widget(std::shared_ptr<DataManager> data_manager,
                         if (!self) {
                             return;
                         }
-                        self->cleanupDeletedData();
-                    }, Qt::QueuedConnection);
+                        self->cleanupDeletedData(); }, Qt::QueuedConnection);
                 },
                 "DataViewer_Widget");
     }
@@ -994,16 +995,22 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
     layout_file.version = 2;
     layout_file.mode = LaneLayoutLoadMode::Merge;
 
+    if (_state == nullptr) {
+        return rfl::json::write(layout_file);
+    }
+
+    if (ui && ui->openGLWidget) {
+        ui->openGLWidget->ensureLayoutCurrent();
+    }
+
     std::unordered_map<std::string, int> visual_orders;
-    if (_state != nullptr) {
-        if (auto * axis_state = _state->multiLaneAxisState(); axis_state != nullptr) {
-            auto const & lanes = axis_state->lanes();
-            int const n = static_cast<int>(lanes.size());
-            for (int i = n - 1; i >= 0; --i) {
-                int const visual_idx = (n - 1) - i;
-                visual_orders[lanes[static_cast<size_t>(i)].lane_id] =
-                        (n - visual_idx) * kDerivedLaneOrderStep;
-            }
+    if (auto * axis_state = _state->multiLaneAxisState(); axis_state != nullptr) {
+        auto const & lanes = axis_state->lanes();
+        int const n = static_cast<int>(lanes.size());
+        for (int i = n - 1; i >= 0; --i) {
+            int const visual_idx = (n - 1) - i;
+            visual_orders[lanes[static_cast<size_t>(i)].lane_id] =
+                    (n - visual_idx) * kDerivedLaneOrderStep;
         }
     }
 
@@ -1042,7 +1049,8 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
     };
 
     auto const & options = _state->seriesOptions();
-    for (auto const & qkey: options.keys<AnalogSeriesOptionsData>()) {
+    auto const analog_keys = options.keys<AnalogSeriesOptionsData>();
+    for (auto const & qkey: analog_keys) {
         std::string const key = qkey.toStdString();
         auto const * opts = options.get<AnalogSeriesOptionsData>(qkey);
         if (opts == nullptr) {
@@ -1053,7 +1061,8 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
         add_lane_series(makeAnalogProfileEntry(key, *opts), lane_id, lane_order, true);
     }
 
-    for (auto const & qkey: options.keys<DigitalIntervalSeriesOptionsData>()) {
+    auto const interval_keys = options.keys<DigitalIntervalSeriesOptionsData>();
+    for (auto const & qkey: interval_keys) {
         std::string const key = qkey.toStdString();
         auto const * opts = options.get<DigitalIntervalSeriesOptionsData>(qkey);
         if (opts == nullptr) {
@@ -1071,7 +1080,8 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
     };
     std::vector<DeferredEventLane> deferred_event_lanes;
 
-    for (auto const & qkey: options.keys<DigitalEventSeriesOptionsData>()) {
+    auto const event_keys = options.keys<DigitalEventSeriesOptionsData>();
+    for (auto const & qkey: event_keys) {
         std::string const key = qkey.toStdString();
         auto const * opts = options.get<DigitalEventSeriesOptionsData>(qkey);
         if (opts == nullptr) {
@@ -1622,11 +1632,15 @@ void DataViewer_Widget::_applyLaneLayoutProfile(LaneLayoutFile const & layout) {
     }
 
     auto clear_layout_state = [this]() {
+        // Intentional snapshot copies: clearSeriesLaneOverride / clearLaneOverride mutate
+        // the maps stored inside _state, so iterating over references would invalidate iterators.
+        // @infer-ignore PULSE_UNNECESSARY_COPY
         auto const series_overrides = _state->allSeriesLaneOverrides();
         for (auto const & [key, _]: series_overrides) {
             _state->clearSeriesLaneOverride(key);
         }
 
+        // @infer-ignore PULSE_UNNECESSARY_COPY
         auto const lane_overrides = _state->allLaneOverrides();
         for (auto const & [lane_id, _]: lane_overrides) {
             _state->clearLaneOverride(lane_id);
@@ -1907,6 +1921,9 @@ void DataViewer_Widget::_applyAnalogPairing(std::string const & digital_group,
 }
 
 void DataViewer_Widget::_handleLaneReorderRequest(QString const & source_lane_id, int target_visual_slot) {
+    if (ui && ui->openGLWidget) {
+        ui->openGLWidget->ensureLayoutCurrent();
+    }
     auto * axis_state = _state->multiLaneAxisState();
     if (axis_state == nullptr) {
         return;
@@ -1954,7 +1971,9 @@ void DataViewer_Widget::_handleLaneReorderRequest(QString const & source_lane_id
     // lane_order = (N - visual_idx) * 10
     constexpr int kLaneOrderStep = 10;
 
-    // Snapshot the current overrides map before making changes to avoid iterator invalidation.
+    // Intentional snapshot copy: keeps a stable view of the overrides map while building
+    // updates and applying them to _state below (avoiding iterator invalidation).
+    // @infer-ignore PULSE_UNNECESSARY_COPY
     auto const overrides_snapshot = _state->allSeriesLaneOverrides();
 
     struct LaneUpdate {
@@ -1996,6 +2015,9 @@ void DataViewer_Widget::_handleLaneReorderRequest(QString const & source_lane_id
 void DataViewer_Widget::_handleSeriesRelativePlacement(QString const & source_key,
                                                        QString const & target_key,
                                                        bool above) {
+    if (ui && ui->openGLWidget) {
+        ui->openGLWidget->ensureLayoutCurrent();
+    }
     auto * axis_state = _state->multiLaneAxisState();
     if (axis_state == nullptr) {
         return;
@@ -2036,11 +2058,8 @@ void DataViewer_Widget::_handleSeriesRelativePlacement(QString const & source_ke
     }
 
     int const src_visual_idx = static_cast<int>(src_it - visual_order.begin());
-    int const tgt_visual_idx = static_cast<int>(tgt_it - visual_order.begin());
 
     // Build new visual order: remove source, insert adjacent to target.
-    // Insert at tgt_visual_idx for "above", tgt_visual_idx+1 for "below"
-    // (adjusting for the removal of source which may shift indices).
     std::vector<std::string> new_visual_order;
     new_visual_order.reserve(static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) {

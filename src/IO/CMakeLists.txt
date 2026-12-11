@@ -2,10 +2,7 @@
 
 find_package(nlohmann_json CONFIG REQUIRED)
 
-# ── Interface library for headers shared between DataManagerIO and format plugins ──
-# This provides IFormatLoader, DataLoader, SaverInfo, IOFormats without any
-# export macros, breaking the circular dependency between DataManagerIO and its
-# plugin shared libraries.
+# ── Interface library for core IO headers shared across format sub-libraries ──
 add_library(DataManagerIO_Core INTERFACE)
 
 target_include_directories(DataManagerIO_Core INTERFACE
@@ -38,54 +35,68 @@ set(IO_CORE_SOURCES
     formats/CSV/CSVLoader.cpp
     formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp
     formats/CSV/analogtimeseries/Analog_Time_Series_CSV.cpp
+    formats/CSV/analogtimeseries/Analog_Time_Series_CSV_Schema.hpp
+    formats/CSV/analogtimeseries/Analog_Time_Series_CSV_Schema.cpp
     formats/CSV/common/CSV_Loaders.hpp
     formats/CSV/common/CSV_Loaders.cpp
     formats/CSV/digitaltimeseries/Digital_Event_Series_CSV.hpp
     formats/CSV/digitaltimeseries/Digital_Event_Series_CSV.cpp
+    formats/CSV/digitaltimeseries/Digital_Event_Series_CSV_Schema.hpp
+    formats/CSV/digitaltimeseries/Digital_Event_Series_CSV_Schema.cpp
     formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV.hpp
     formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV.cpp
+    formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV_Schema.hpp
+    formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV_Schema.cpp
     formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.hpp
     formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.cpp
+    formats/CSV/digitaltimeseries/MultiColumnBinaryCSV_Schema.hpp
+    formats/CSV/digitaltimeseries/MultiColumnBinaryCSV_Schema.cpp
     formats/Binary/BinaryFormatLoader.hpp
     formats/Binary/BinaryFormatLoader.cpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.cpp
+    formats/Binary/analogtimeseries/Analog_Time_Series_Binary_Schema.hpp
+    formats/Binary/analogtimeseries/Analog_Time_Series_Binary_Schema.cpp
+    formats/Binary/digitaltimeseries/Binary_Digital_Load_Format.hpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.hpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.cpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary_Schema.hpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary_Schema.cpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.hpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.cpp
+    formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary_Schema.hpp
+    formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary_Schema.cpp
+    formats/Binary/timeframe/Time_Frame_Binary.hpp
+    formats/Binary/timeframe/Time_Frame_Binary.cpp
+    formats/Binary/timeframe/Time_Frame_Binary_Schema.hpp
+    formats/Binary/timeframe/Time_Frame_Binary_Schema.cpp
+    formats/Filename/FilenameTimeFrameLoader.hpp
+    formats/Filename/FilenameTimeFrameLoader.cpp
+    formats/Filename/Filename_Time_Frame_Schema.hpp
+    formats/Filename/Filename_Time_Frame_Schema.cpp
     formats/CSV/mask/Mask_Data_CSV.hpp
     formats/CSV/mask/Mask_Data_CSV.cpp
+    formats/CSV/mask/Mask_Data_CSV_Schema.hpp
+    formats/CSV/mask/Mask_Data_CSV_Schema.cpp
     formats/CSV/points/Point_Data_CSV.hpp
     formats/CSV/points/Point_Data_CSV.cpp
+    formats/CSV/points/Point_Data_CSV_Schema.hpp
+    formats/CSV/points/Point_Data_CSV_Schema.cpp
     formats/CSV/lines/Line_Data_CSV.hpp
     formats/CSV/lines/Line_Data_CSV.cpp
+    formats/CSV/lines/Line_Data_CSV_Schema.hpp
+    formats/CSV/lines/Line_Data_CSV_Schema.cpp
     formats/CSV/tensors/Tensor_Data_CSV.hpp
     formats/CSV/tensors/Tensor_Data_CSV.cpp
+    formats/CSV/tensors/Tensor_Data_CSV_Schema.hpp
+    formats/CSV/tensors/Tensor_Data_CSV_Schema.cpp
 )
 
 
-add_library(DataManagerIO SHARED ${IO_CORE_SOURCES})
-
-include(GenerateExportHeader)
-
-set_target_properties(DataManagerIO
-    PROPERTIES
-    WINDOWS_EXPORT_ALL_SYMBOLS OFF
-)
-
-generate_export_header(DataManagerIO
-                       EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/datamanagerio_export.h)
+add_library(DataManagerIO STATIC ${IO_CORE_SOURCES})
 
 target_include_directories(DataManagerIO PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/..
-    PUBLIC
-    ${CMAKE_CURRENT_BINARY_DIR} # For generated export header
-)
-
-target_sources(
-  DataManagerIO PUBLIC
-    FILE_SET HEADERS
-    BASE_DIRS ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/datamanagerio_export.h
 )
 
 
@@ -134,6 +145,8 @@ if(ENABLE_SPIKE2_SONPY)
     add_library(DataManagerIO_Spike2SonPy STATIC
         formats/Spike2/Spike2PythonFormatLoader.hpp
         formats/Spike2/Spike2PythonFormatLoader.cpp
+        formats/Spike2/Spike2PythonFormatLoader_Schema.hpp
+        formats/Spike2/Spike2PythonFormatLoader_Schema.cpp
     )
 
     target_include_directories(DataManagerIO_Spike2SonPy PUBLIC
@@ -168,30 +181,8 @@ endif()
 
 set_target_compiler_warnings(DataManagerIO)
 
-# Prevent static-archive symbols (e.g. TimeFrame) from leaking into the .so
-target_link_options(DataManagerIO PRIVATE
-    $<$<CXX_COMPILER_ID:Clang,GNU>:LINKER:--exclude-libs,ALL>)
-
-# Conditionally define preprocessor macros based on actual library availability
-if(ENABLE_CAPNPROTO)
-
-endif()
-
-if(ENABLE_HDF5)
-
-endif()
-
-if(ENABLE_OPENCV)
-
-endif()
-
-
-# Set properties
 set_target_properties(DataManagerIO PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
 )
 
 enable_whiskertoolbox_pch(DataManagerIO)

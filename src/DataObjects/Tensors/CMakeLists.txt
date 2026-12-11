@@ -13,10 +13,7 @@ endif()
 # Set backend-specific variables
 if(TENSOR_BACKEND_LIBTORCH)
     message(STATUS "TensorData: Using LibTorch backend")
-    
-    # Find LibTorch
-    find_package(Torch REQUIRED)
-    
+
     # Backend sources
     set(BACKEND_SOURCES
        # Tensor_Data_LibTorch.cpp
@@ -114,6 +111,16 @@ if(TENSOR_BACKEND_LIBTORCH)
     endif()
 
     target_link_libraries(TensorData PRIVATE ${TORCH_LIBRARIES})
+    if(ENABLE_NEURALYZER_CUDA)
+        if(TARGET CUDA::cupti)
+            target_link_libraries(TensorData PRIVATE CUDA::cupti)
+        elseif(LINUX AND DEFINED TORCH_INSTALL_PREFIX)
+            file(GLOB _torch_cupti_libs "${TORCH_INSTALL_PREFIX}/lib/libcupti*.so*")
+            if(_torch_cupti_libs)
+                target_link_libraries(TensorData PRIVATE ${_torch_cupti_libs})
+            endif()
+        endif()
+    endif()
 endif()
 
 # Set output properties

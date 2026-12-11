@@ -11,10 +11,12 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 AdvanceFrame::AdvanceFrame(AdvanceFrameParams p)
-    : _params(std::move(p)) {}
+    : _params(p) {}
 
 std::string AdvanceFrame::commandName() const {
     return "AdvanceFrame";

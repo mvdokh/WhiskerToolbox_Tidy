@@ -1,8 +1,6 @@
 #ifndef BINARY_FORMAT_LOADER_HPP
 #define BINARY_FORMAT_LOADER_HPP
 
-#include "datamanagerio_export.h"
-
 #include "../../core/LoaderRegistry.hpp"
 
 /**
@@ -22,7 +20,7 @@
  * Configuration options vary by data type - see individual load methods
  * for required and optional JSON configuration fields.
  */
-class DATAMANAGERIO_EXPORT BinaryFormatLoader : public IFormatLoader {
+class BinaryFormatLoader : public IFormatLoader {
 public:
     BinaryFormatLoader() = default;
     ~BinaryFormatLoader() override = default;
@@ -79,25 +77,60 @@ public:
      */
     std::string getLoaderName() const override;
 
+    /**
+     * @brief Return metadata and parameter schemas for supported binary loaders
+     */
+    [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
+
 private:
     /**
      * @brief Load all channels from binary file as AnalogTimeSeries
      * @return BatchLoadResult with one LoadResult per channel
      */
     static BatchLoadResult loadAnalogBatch(std::string const & filepath,
-                                    nlohmann::json const & config) ;
+                                           nlohmann::json const & config);
 
     /**
      * @brief Load DigitalEventSeries from uint16 binary file with TTL extraction
      */
     static LoadResult loadDigitalEvent(std::string const & filepath,
-                                nlohmann::json const & config) ;
+                                       nlohmann::json const & config);
 
     /**
      * @brief Load DigitalIntervalSeries from uint16 binary file with TTL extraction
      */
     static LoadResult loadDigitalInterval(std::string const & filepath,
-                                   nlohmann::json const & config) ;
+                                          nlohmann::json const & config);
+
+    /**
+     * @brief Load TimeFrame from TTL edge timestamps in a packed binary file
+     */
+    static LoadResult loadTimeFrameEvents(std::string const & filepath,
+                                          nlohmann::json const & config);
+};
+
+/**
+ * @brief Format loader that derives an identity TimeFrame [0, N-1] from a binary file's word count.
+ */
+class BinaryLengthTimeFrameLoader final : public IFormatLoader {
+public:
+    BinaryLengthTimeFrameLoader() = default;
+    ~BinaryLengthTimeFrameLoader() override = default;
+
+    LoadResult load(std::string const & filepath,
+                    DM_DataType dataType,
+                    nlohmann::json const & config) const override;
+
+    LoadResult save(std::string const & filepath,
+                    DM_DataType dataType,
+                    nlohmann::json const & config,
+                    void const * data) const override;
+
+    bool supportsFormat(std::string const & format, DM_DataType dataType) const override;
+
+    std::string getLoaderName() const override;
+
+    [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
 };
 
 #endif// BINARY_FORMAT_LOADER_HPP

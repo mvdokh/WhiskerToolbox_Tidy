@@ -40,6 +40,7 @@ add_executable(test_DeepLearning
     registry/ModelRegistry.test.cpp
 
     models_v2/NeuroSAMModel.test.cpp
+    models_v2/NeuroSAMConfiguration.test.cpp
 
     models_v2/GeneralEncoderModel.test.cpp
     models_v2/GeneralEncoderConfiguration.test.cpp
@@ -63,6 +64,13 @@ target_link_libraries(test_DeepLearning PRIVATE
     reflectcpp::reflectcpp
 )
 
+if(ENABLE_NEURALYZER_CUDA)
+    find_package(CUDAToolkit QUIET)
+    if(TARGET CUDA::cupti)
+        target_link_libraries(test_DeepLearning PRIVATE CUDA::cupti)
+    endif()
+endif()
+
 if (UNIX AND NOT APPLE)
     target_link_libraries(test_DeepLearning PRIVATE
         -Wl,--whole-archive DeepLearning -Wl,--no-whole-archive)
@@ -85,15 +93,24 @@ if (ENABLE_DETAILED_TEST_DISCOVERY)
                 "${CMAKE_BINARY_DIR}"
         )
     else()
-        catch_discover_tests(test_DeepLearning)
+        catch_discover_tests(test_DeepLearning
+                PROPERTIES ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
+        )
     endif()
 else()
     add_test(NAME test_DeepLearning_all
         COMMAND test_DeepLearning
         )
+    set_property(TEST test_DeepLearning_all
+        PROPERTY ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
+    )
 endif()
 
-enable_whiskertoolbox_shared_test_pch(test_DeepLearning)
+if(NOT DISABLE_PCH)
+    target_precompile_headers(test_DeepLearning PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/deeplearning_test_pch.hpp"
+    )
+endif()
 
 # ────────────────────────────────────────────────────────────────────────────
 # Standalone test driver for NeuroSAM debugging
@@ -108,6 +125,10 @@ target_link_libraries(neurosam_test_driver PRIVATE
     NEURALYZER_GEOMETRY
     "${TORCH_LIBRARIES}"
 )
+
+if(ENABLE_NEURALYZER_CUDA AND TARGET CUDA::cupti)
+    target_link_libraries(neurosam_test_driver PRIVATE CUDA::cupti)
+endif()
 
 target_include_directories(neurosam_test_driver PRIVATE
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/DeepLearning>"

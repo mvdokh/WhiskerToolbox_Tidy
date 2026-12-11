@@ -5,8 +5,8 @@
 #include "detail/PipelineStep.hpp"   // PipelineStep
 #include "detail/ReductionStep.hpp"  // ReductionStep
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Generic.hpp>
+#include <rfl/Result.hpp>
 
 #include <fstream>
 #include <map>
@@ -372,7 +372,7 @@ rfl::Result<std::pair<std::string, std::any>> loadRangeReductionFromDescriptor(
  *     auto pipeline = pipeline_result.value();
  *     // Use pipeline...
  * } else {
- *     std::cerr << "Error: " << pipeline_result.error()->what() << std::endl;
+ *     std::cerr << "Error: " << pipeline_result.error().what() << std::endl;
  * }
  * ```
  * 

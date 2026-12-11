@@ -43,7 +43,8 @@
 #include "algorithms/TensorToAnalog/TensorToAnalog.hpp"
 #include "algorithms/TensorWhitening/TensorWhitening.hpp"
 #include "algorithms/ZScoreNormalization/ZScoreNormalizationV2.hpp"
-#include "core/ElementRegistry.hpp"
+#include "core/ElementRegistryRegistration.hpp"
+#include "extension/ParameterBindingRegistration.hpp"
 #include "io/PipelineLoader.hpp"// registerPipelineStepFactoryFor
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -742,6 +743,9 @@ auto const register_line_point_extraction_ctx = RegisterContextTransform<Line2D,
 
 // Register ZScoreNormalizationV2 (Value Store Binding Transform)
 // Uses pre_reductions to compute mean/std instead of preprocessing
+auto const register_zscore_v2_binding_applicator =
+        RegisterBindingApplicator<ZScoreNormalizationParamsV2>();
+
 auto const register_zscore_normalization_v2 = RegisterTransform<float, float, ZScoreNormalizationParamsV2>(
         "ZScoreNormalizeV2",
         zScoreNormalizationV2,
@@ -883,6 +887,7 @@ auto const register_spike_waveform_extraction = RegisterBinaryContainerTransform
         ContainerTransformMetadata{
                 .description = "Extract spatio-temporal multichannel waveform snippets for detected spike events",
                 .category = "Electrophysiology",
+                .annotate_schema = annotateSpikeWaveformExtractionSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -953,6 +958,7 @@ auto const register_tensor_car = RegisterContainerTransform<TensorData, TensorDa
                 .input_type_name = "TensorData",
                 .output_type_name = "TensorData",
                 .params_type_name = "TensorCARParams",
+                .annotate_schema = annotateTensorCARSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -967,6 +973,7 @@ auto const register_tensor_whitening = RegisterContainerTransform<TensorData, Te
                 .input_type_name = "TensorData",
                 .output_type_name = "TensorData",
                 .params_type_name = "TensorWhiteningParams",
+                .annotate_schema = annotateTensorWhiteningSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -981,6 +988,7 @@ auto const register_tensor_central_difference = RegisterContainerTransform<Tenso
                 .input_type_name = "TensorData",
                 .output_type_name = "TensorData",
                 .params_type_name = "TensorCentralDifferenceParams",
+                .annotate_schema = annotateTensorCentralDifferenceSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -995,6 +1003,7 @@ auto const register_tensor_temporal_neighbors = RegisterContainerTransform<Tenso
                 .input_type_name = "TensorData",
                 .output_type_name = "TensorData",
                 .params_type_name = "TensorTemporalNeighborParams",
+                .annotate_schema = annotateTensorTemporalNeighborsSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -1009,6 +1018,7 @@ auto const register_analog_difference = RegisterContainerTransform<
                 .input_type_name = "AnalogTimeSeries",
                 .output_type_name = "AnalogTimeSeries",
                 .params_type_name = "AnalogDifferenceParams",
+                .annotate_schema = annotateAnalogDifferenceSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -1107,6 +1117,7 @@ auto const register_swindale_event_detection = RegisterContainerTransform<
                 .input_type_name = "TensorData",
                 .output_type_name = "DigitalEventSeries",
                 .params_type_name = "SwindaleEventDetectionParams",
+                .annotate_schema = annotateSwindaleEventDetectionSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
                 .supports_cancellation = true});

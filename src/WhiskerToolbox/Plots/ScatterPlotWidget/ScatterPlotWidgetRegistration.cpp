@@ -90,8 +90,8 @@ void registerContextActions(EditorRegistry * registry,
         y_source.data_key = key;
         y_source.tensor_column_index = 1;
 
-        scatter_state->setXSource(x_source);
-        scatter_state->setYSource(y_source);
+        scatter_state->setXSource(std::move(x_source));
+        scatter_state->setYSource(std::move(y_source));
     };
 
     selection_ctx->registerAction(std::move(visualize_action));
@@ -193,14 +193,16 @@ void registerTypes(EditorRegistry * registry,
                                 // This allows the scatter plot to navigate to a specific time position
                                 if (reg) {
                                     QObject::connect(view, &ScatterPlotWidget::timePositionSelected,
-                                                     [reg](TimePosition const & position) {
+                                                     reg, [reg](TimePosition const & position) {
                                                          // Update EditorRegistry time (triggers timeChanged signal for other widgets)
                                                          reg->setCurrentTime(position);
                                                      });
                                 }
 
                                 // Register the state
-                                reg->registerState(state);
+                                if (reg) {
+                                    reg->registerState(state);
+                                }
 
                                 return EditorRegistry::EditorInstance{
                                         .state = state,

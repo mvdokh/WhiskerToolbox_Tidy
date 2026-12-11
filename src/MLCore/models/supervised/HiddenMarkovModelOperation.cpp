@@ -5,7 +5,8 @@
 
 #include "HiddenMarkovModelOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/gmm.hpp"
+#include "mlpack/methods/hmm.hpp"
 
 #include <cereal/archives/binary.hpp>
 #include <cereal/types/vector.hpp>
@@ -296,8 +297,9 @@ bool HiddenMarkovModelOperation::predictSequencesConstrained(
                 return false;
             }
 
-            if (initial_state_constraints[i].has_value()) {
-                std::size_t const state = *initial_state_constraints[i];
+            if (auto const initial_constraint = initial_state_constraints[i];
+                initial_constraint.has_value()) {
+                std::size_t const state = *initial_constraint;
                 if (state >= _impl->num_states) {
                     std::cerr << "HiddenMarkovModelOperation::predictSequencesConstrained: "
                               << "Constraint state " << state
@@ -396,8 +398,9 @@ bool HiddenMarkovModelOperation::predictSequencesBidirectionalConstrained(
             });
 
             // Override initial distribution if constrained
-            if (initial_state_constraints[i].has_value()) {
-                auto const state = *initial_state_constraints[i];
+            if (auto const initial_constraint = initial_state_constraints[i];
+                initial_constraint.has_value()) {
+                auto const state = *initial_constraint;
                 assert(state < num_states);
                 logInitial.fill(-std::numeric_limits<double>::infinity());
                 logInitial[state] = 0.0;
@@ -438,8 +441,9 @@ bool HiddenMarkovModelOperation::predictSequencesBidirectionalConstrained(
 
             // Backtrace: start from terminal constraint if specified
             arma::Row<std::size_t> stateSeq(T);
-            if (terminal_state_constraints[i].has_value()) {
-                stateSeq[T - 1] = *terminal_state_constraints[i];
+            if (auto const terminal_constraint = terminal_state_constraints[i];
+                terminal_constraint.has_value()) {
+                stateSeq[T - 1] = *terminal_constraint;
             } else {
                 stateSeq[T - 1] = logStateProb.col(T - 1).index_max();
             }
